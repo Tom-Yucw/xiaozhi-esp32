@@ -302,6 +302,7 @@ bool Assets::LvglStrategy::Apply(Assets* assets, bool refresh_display_theme) {
                 ESP_LOGW(TAG, "Ignoring invalid text font asset %s", fonts_text_file.c_str());
             } else {
                 assets->DisableTextFontGlyphPush();
+                display->RefreshFonts(); //先让所有 label 切到新字体，再让主题重建/重绘
 
                 cJSON* metadata = cJSON_GetObjectItem(root.get(), "text_font_meta");
                 cJSON* charset = cJSON_GetObjectItem(metadata, "charset");

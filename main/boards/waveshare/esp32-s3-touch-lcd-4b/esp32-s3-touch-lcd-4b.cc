@@ -28,6 +28,8 @@
 #include <esp_lcd_panel_io_additions.h>
 #include <esp_ota_ops.h>
 
+#include "gui.h" 
+
 #define TAG "WaveshareEsp32s3TouchLCD4b"
 
 class Pmic : public Axp2101 {
@@ -233,9 +235,11 @@ private:
         ESP_ERROR_CHECK(esp_lcd_new_panel_st7701(panel_io, &panel_config, &panel_handle));
         esp_lcd_panel_init(panel_handle);
 
-        display_ = new RgbLcdDisplay(panel_io, panel_handle,
-                                  DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
-                                  DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        // display_ = new RgbLcdDisplay(panel_io, panel_handle,
+        //                           DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
+        //                           DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        display_ = new CustomDisplay(panel_io, panel_handle, DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X,
+                                     DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
     }
 
     void InitializeButtons() {

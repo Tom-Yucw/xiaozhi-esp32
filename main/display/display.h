@@ -39,7 +39,9 @@ class Display {
 public:
     Display();
     virtual ~Display();
-
+        
+    // ✅ 字体被替换后，让所有引用该字体的 UI 元素重新绑定
+    virtual void RefreshFonts() {}
     virtual void SetStatus(const char* status);
     virtual void ShowNotification(const char* notification, int duration_ms = 3000);
     virtual void ShowNotification(const std::string& notification, int duration_ms = 3000);
