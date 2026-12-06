@@ -33,7 +33,7 @@ private:
 
     void init_top_bar();
     void init_tab_view();
-    void init_bottom_bar();
+    void init_notification_popup();
 
     void RefreshFontOnThemeChange();
 };

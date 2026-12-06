@@ -13,11 +13,11 @@ CustomDisplay::CustomDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_h
 
 static const lv_font_t* ResolveFont(LvglTheme* theme) {
     if (theme == nullptr || theme->text_font() == nullptr) {
-        return &lv_font_montserrat_16;
+        return &lv_font_montserrat_14;
     }
     const lv_font_t* f = theme->text_font()->font();
     if (f == nullptr || f->get_glyph_dsc == nullptr || f->get_glyph_bitmap == nullptr || f->line_height <= 0) {
-        return &lv_font_montserrat_16;
+        return &lv_font_montserrat_14;
     }
     return f;
 }
@@ -115,7 +115,7 @@ void CustomDisplay::init_top_bar() {
     lv_label_set_long_mode(chat_message_label_in_top_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_width(chat_message_label_in_top_, LV_PCT(100));
     lv_obj_set_style_text_align(chat_message_label_in_top_, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_set_style_text_font(chat_message_label_in_top_, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(chat_message_label_in_top_, &lv_font_montserrat_14, 0);
     lv_label_set_text(chat_message_label_in_top_, "");
     lv_obj_add_flag(chat_message_label_in_top_, LV_OBJ_FLAG_HIDDEN);
 
@@ -137,12 +137,12 @@ void CustomDisplay::init_top_bar() {
     if (battery_label_ != nullptr) {
         lv_obj_set_parent(battery_label_, right_status_container);   // 修复原笔误
         lv_label_set_text(battery_label_, "");
-        lv_obj_set_style_text_font(battery_label_, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_font(battery_label_, &lv_font_montserrat_14, 0);
     }
     if (network_label_ != nullptr) {
         lv_obj_set_parent(network_label_, right_status_container);
         lv_label_set_text(network_label_, "");
-        lv_obj_set_style_text_font(network_label_, &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_font(network_label_, &lv_font_montserrat_14, 0);
     }
 }
 
@@ -161,7 +161,7 @@ void CustomDisplay::init_tab_view() {
 
     lv_obj_t* emoji_placeholder = lv_label_create(tile1);
     lv_label_set_text(emoji_placeholder, LV_SYMBOL_HOME);
-    lv_obj_set_style_text_font(emoji_placeholder, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_font(emoji_placeholder, &lv_font_montserrat_14, 0);
     lv_obj_center(emoji_placeholder);
 
     lv_obj_t* tile2 = lv_tileview_add_tile(tileview_, 1, 0, LV_DIR_LEFT);
@@ -171,31 +171,31 @@ void CustomDisplay::init_tab_view() {
     lv_obj_center(page2_label);
 }
 
-void CustomDisplay::init_bottom_bar() {
-    status_container_ = lv_obj_create(container_);
-    lv_obj_set_size(status_container_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(status_container_, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_all(status_container_, 0, 0);
-    lv_obj_set_flex_flow(status_container_, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(status_container_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+void CustomDisplay::init_notification_popup() {
+    if (notification_label_ == nullptr) return;
 
-    if (status_label_ != nullptr) {
-        lv_obj_set_parent(status_label_, status_container_);
-        lv_obj_set_style_bg_opa(status_label_, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(status_label_, 0, 0);
-        lv_obj_set_style_shadow_width(status_label_, 0, 0);
-        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
-    }
+    // ✅ reparent 到顶层 container_，脱离 bottom bar 的 flex 布局
+    lv_obj_set_parent(notification_label_, container_);
 
-    if (notification_label_ != nullptr) {
-        lv_obj_set_parent(notification_label_, status_container_);
-        lv_obj_set_style_bg_opa(notification_label_, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(notification_label_, 0, 0);
-        if (!lv_obj_check_type(notification_label_, &lv_label_class)) {
-            lv_obj_set_size(notification_label_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-        }
-        lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
-    }
+    // ✅ 屏幕居中
+    lv_obj_align(notification_label_, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_set_size(notification_label_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+
+    // ✅ 弹窗样式：半透明黑底 + 圆角 + 内边距
+    lv_obj_set_style_bg_color(notification_label_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(notification_label_, LV_OPA_80, 0);
+    lv_obj_set_style_radius(notification_label_, 16, 0);
+    lv_obj_set_style_pad_all(notification_label_, 20, 0);
+    lv_obj_set_style_border_width(notification_label_, 0, 0);
+    lv_obj_set_style_shadow_width(notification_label_, 0, 0);
+    lv_obj_set_style_text_color(notification_label_, lv_color_white(), 0);
+    lv_obj_set_style_text_align(notification_label_, LV_TEXT_ALIGN_CENTER, 0);
+
+    const lv_font_t* font = ResolveFont(static_cast<LvglTheme*>(current_theme_));
+    lv_obj_set_style_text_font(notification_label_, font, 0);
+
+    lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(notification_label_);
 }
 
 void CustomDisplay::SetupUI() {
@@ -210,7 +210,7 @@ void CustomDisplay::SetupUI() {
     UI_Init();          // 现在为空实现，保留调用点便于以后扩展
     init_top_bar();
     init_tab_view();
-    // init_bottom_bar();
+    init_notification_popup();
 }
 
 void CustomDisplay::SetStatus(const char* status) {
