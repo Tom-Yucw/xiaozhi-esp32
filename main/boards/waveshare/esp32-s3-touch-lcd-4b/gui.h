@@ -2,6 +2,11 @@
 
 #include "display/lcd_display.h"
 #include "lvgl.h"
+#include <array>
+// #include <memory>
+// #include <string>
+// #include <vector>
+// #include <functional>
 
 class CustomDisplay : public RgbLcdDisplay {
 public:
@@ -18,22 +23,91 @@ public:
     bool SetEmotion(const char* emotion) override;
     void ClearChatMessages() override;
 
+    // 灯控制接口
+    void SetLight(int index, bool on);
+    bool GetLightState(int index) const { return light_states_[index]; }
+
+    // WiFi 设置接口
+    void StartWifiSetup();
+    void OnWifiConnectResult(bool success);
+    std::vector<std::string> GetSavedSsidList() const { return saved_ssid_list_; }
+
+    // Server 设置接口
+    void StartServerSetup();
+    void OnServerSaveSuccess();
+
     void DebugDumpLabelFonts(const char* tag);
     void RefreshFonts() override;
+
+    // 用于按钮绑定事件
+    struct LightButtonCtx {
+        CustomDisplay* display = nullptr;
+        int index = -1;
+    };
 
 protected:
     void SetupUI() override; // 重写 UI 构建函数，在初始化时调用
 
 private:
-    lv_obj_t* chat_message_label_in_top_ = nullptr;   // 顶部中间聊天文字标签
-    lv_obj_t* status_container_ = nullptr;            // 状态提示容器（status_label_ + notification_label_）
+    lv_obj_t* chat_message_label_in_top_ = nullptr;   // 顶部中间聊天消息标签
+    lv_obj_t* status_container_ = nullptr;            // 状态提示容器（status_label_ + notification_popup_）
     lv_obj_t* tileview_ = nullptr;       // 可滑动页面容器
 
-    void UI_Init();
+
+    // 灯控制相关
+    lv_obj_t* light_page_ = nullptr;                  // 第一页容器
+
+    static constexpr int kLightCount = 5;
+    std::array<lv_obj_t*, kLightCount> light_btns_{}; 
+    std::array<LightButtonCtx, kLightCount> light_ctx_{};
+    std::array<bool, kLightCount> light_states_{};
+    std::array<lv_obj_t*, kLightCount> light_icons_{}; // 用来保存图标对象指针
+
+    // WiFi 设置相关
+    bool wifi_setup_active_ = false;
+    std::vector<std::string> saved_ssid_list_;        // 已保存的 WiFi 列表
+    std::string selected_ssid_;                       // 当前选中的 WiFi
+    std::string wifi_password_;                       // WiFi 密码输入
+    lv_obj_t* wifi_page_ = nullptr;                   // 第二页容器（设置页面）
+    lv_obj_t* ssid_label_ = nullptr;                  // WiFi SSID 标签
+    lv_obj_t* password_input_ = nullptr;              // 密码输入框
+    lv_obj_t* connect_btn_ = nullptr;                 // 连接按钮
+    lv_obj_t* ssid_list_container_ = nullptr;         // SSID 列表容器（模拟下拉框）
+
+    // Server 设置相关
+    bool server_setup_active_ = false;
+    std::string server_ip_;                           // Server IP
+    std::string server_port_;                         // Server 端口
+    lv_obj_t* ip_input_ = nullptr;                    // IP 输入框
+    lv_obj_t* port_input_ = nullptr;                  // 端口输入框
+    lv_obj_t* save_btn_ = nullptr;                    // 保存按钮
+
+    // WiFi 设置 UI 组件
+    lv_obj_t* pwd_section_ = nullptr;                 // 密码输入区域
+    lv_obj_t* server_section_ = nullptr;              // Server 设置区域
 
     void init_top_bar();
     void init_tab_view();
     void init_notification_popup();
 
-    void RefreshFontOnThemeChange();
+
+    // 灯控制 UI
+    void InitLightControls();
+    void OnLightToggle(int index);
+
+    // WiFi 设置 UI
+    void StartWifiSetupUI();
+    void RedrawWifiInput();
+    void OnSsidSelect(const char* ssid);
+    void OnPasswordSubmit();
+    void OnConnectPress();
+    void AddWifiSetupCallbacks();
+
+    // Server 设置 UI
+    void StartServerSetupUI();
+    void RedrawServerInput();
+    void OnIpChange();
+    void OnPortChange();
+    void OnSavePress();
+
 };

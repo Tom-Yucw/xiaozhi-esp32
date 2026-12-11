@@ -436,6 +436,11 @@ elseif(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_4B)
     set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)
     set(BUILTIN_ICON_FONT font_material_symbols_30_4)
     set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
+    list(APPEND SOURCES
+        "boards/waveshare/esp32-s3-touch-lcd-4b/images/light_on.c"
+        "boards/waveshare/esp32-s3-touch-lcd-4b/images/light_off.c"
+        "boards/waveshare/esp32-s3-touch-lcd-4b/light_names_font.c"
+    )
 elseif(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_4_3C)
     set(BOARD_DIR "waveshare/esp32-s3-touch-lcd-4.3c")
     set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)
