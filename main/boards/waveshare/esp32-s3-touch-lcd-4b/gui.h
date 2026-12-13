@@ -28,15 +28,11 @@ public:
     bool GetLightState(int index) const { return light_states_[index]; }
 
     // WiFi 设置接口
-    void StartWifiSetup();
-    void OnWifiConnectResult(bool success);
     std::vector<std::string> GetSavedSsidList() const { return saved_ssid_list_; }
 
     // Server 设置接口
-    void StartServerSetup();
     void OnServerSaveSuccess();
 
-    void DebugDumpLabelFonts(const char* tag);
     void RefreshFonts() override;
 
     // 用于按钮绑定事件
@@ -53,6 +49,8 @@ private:
     lv_obj_t* status_container_ = nullptr;            // 状态提示容器（status_label_ + notification_popup_）
     lv_obj_t* tileview_ = nullptr;       // 可滑动页面容器
 
+    lv_obj_t * key_board_ = nullptr;     // 键盘
+    void init_key_board();
 
     // 灯控制相关
     lv_obj_t* light_page_ = nullptr;                  // 第一页容器
@@ -63,16 +61,19 @@ private:
     std::array<bool, kLightCount> light_states_{};
     std::array<lv_obj_t*, kLightCount> light_icons_{}; // 用来保存图标对象指针
 
+
+
     // WiFi 设置相关
     bool wifi_setup_active_ = false;
     std::vector<std::string> saved_ssid_list_;        // 已保存的 WiFi 列表
     std::string selected_ssid_;                       // 当前选中的 WiFi
     std::string wifi_password_;                       // WiFi 密码输入
-    lv_obj_t* wifi_page_ = nullptr;                   // 第二页容器（设置页面）
+    lv_obj_t* setting_page_ = nullptr;                // 第二页容器（设置页面）
     lv_obj_t* ssid_label_ = nullptr;                  // WiFi SSID 标签
     lv_obj_t* password_input_ = nullptr;              // 密码输入框
     lv_obj_t* connect_btn_ = nullptr;                 // 连接按钮
     lv_obj_t* ssid_list_container_ = nullptr;         // SSID 列表容器（模拟下拉框）
+
 
     // Server 设置相关
     bool server_setup_active_ = false;
@@ -83,7 +84,12 @@ private:
     lv_obj_t* save_btn_ = nullptr;                    // 保存按钮
 
     // WiFi 设置 UI 组件
+    lv_obj_t* wifi_group_   = nullptr;                // WiFi 分组容器
+    lv_obj_t* wifi_section_ = nullptr;                // 密码输入区域
     lv_obj_t* pwd_section_ = nullptr;                 // 密码输入区域
+    lv_obj_t* wifi_btn_row_ = nullptr;
+
+    lv_obj_t* server_group_ = nullptr;                // Server 分组容器
     lv_obj_t* server_section_ = nullptr;              // Server 设置区域
 
     void init_top_bar();
@@ -91,23 +97,22 @@ private:
     void init_notification_popup();
 
 
+    lv_obj_t* make_groupbox(lv_obj_t* parent, const char* name);
+
+
     // 灯控制 UI
-    void InitLightControls();
+    void InitLightControls(lv_obj_t* tile);
     void OnLightToggle(int index);
 
+    void InitSettingControls(lv_obj_t* tile);
+
     // WiFi 设置 UI
-    void StartWifiSetupUI();
-    void RedrawWifiInput();
-    void OnSsidSelect(const char* ssid);
+    void init_wifi_settings();
     void OnPasswordSubmit();
     void OnConnectPress();
     void AddWifiSetupCallbacks();
 
     // Server 设置 UI
-    void StartServerSetupUI();
-    void RedrawServerInput();
-    void OnIpChange();
-    void OnPortChange();
     void OnSavePress();
 
 };
