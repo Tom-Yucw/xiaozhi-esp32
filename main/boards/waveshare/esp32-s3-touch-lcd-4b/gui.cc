@@ -316,8 +316,8 @@ lv_obj_t* CustomDisplay::make_groupbox(lv_obj_t* parent, const char* name) {
     lv_obj_set_size(groupbox, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(groupbox, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(groupbox, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(groupbox, 15, 0);
-    lv_obj_set_style_pad_row(groupbox, 20, 0);
+    lv_obj_set_style_pad_all(groupbox, 10, 0);
+    lv_obj_set_style_pad_row(groupbox, 10, 0);
     lv_obj_set_style_bg_opa(groupbox, LV_OPA_TRANSP, 0);
     // lv_obj_set_style_bg_color(groupbox, lv_color_hex(0x0f3460), 0);
     lv_obj_set_style_border_width(groupbox, 2, 0);
@@ -358,7 +358,7 @@ void CustomDisplay::init_wifi_settings() {
 
     ssid_label_ = lv_label_create(wifi_section_);
     lv_label_set_text(ssid_label_, "Name:");
-    lv_obj_set_size(ssid_label_, lv_pct(30), LV_SIZE_CONTENT);
+    lv_obj_set_size(ssid_label_, lv_pct(20), LV_SIZE_CONTENT);
     lv_obj_set_style_text_align(ssid_label_, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
     lv_obj_set_style_text_color(ssid_label_, lv_color_hex(0xffffff), 0);
 
@@ -366,7 +366,7 @@ void CustomDisplay::init_wifi_settings() {
     ssid_list_container_ = lv_dropdown_create(wifi_section_);   // 在 WiFi 行里创建下拉框
     lv_dropdown_set_options(ssid_list_container_, "202");      // \n 分隔的选项列表[reference:3]
     lv_dropdown_set_dir(ssid_list_container_, LV_DIR_BOTTOM);  // 列表向下弹出（默认）[reference:4]
-    lv_obj_set_width(ssid_list_container_, lv_pct(60));        // 宽度占 60%，和之前布局一致
+    lv_obj_set_width(ssid_list_container_, lv_pct(70));        // 宽度占 60%，和之前布局一致
     // 按钮部分：背景、边框、文字颜色
     lv_obj_set_style_bg_color(ssid_list_container_, lv_color_hex(0x1b263b), 0);
     lv_obj_set_style_border_color(ssid_list_container_, lv_color_hex(0x3d565c), 0);
@@ -396,7 +396,7 @@ void CustomDisplay::init_wifi_settings() {
 
     lv_obj_t* pwd_label = lv_label_create(pwd_section_);
     lv_label_set_text(pwd_label, "Password:");
-    lv_obj_set_size(pwd_label, lv_pct(30), LV_SIZE_CONTENT);
+    lv_obj_set_size(pwd_label, lv_pct(20), LV_SIZE_CONTENT);
     lv_obj_set_style_text_align(pwd_label, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
     lv_obj_set_style_text_color(pwd_label, lv_color_hex(0xffffff), 0);
 
@@ -404,7 +404,7 @@ void CustomDisplay::init_wifi_settings() {
     lv_textarea_set_one_line(password_input_, true);      // 单行模式，高度紧凑
     lv_textarea_set_password_mode(password_input_, true); // 密码模式：输入显示为圆点
     lv_textarea_set_placeholder_text(password_input_, "******");
-    lv_obj_set_width(password_input_, lv_pct(60));        // 和 label 时占的宽度一致
+    lv_obj_set_width(password_input_, lv_pct(45));        // 和 label 时占的宽度一致
     lv_obj_set_style_bg_opa(password_input_, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_text_color(password_input_, lv_color_hex(0xffff00), LV_PART_MAIN);
     lv_obj_add_event_cb(password_input_, [](lv_event_t * e) {
@@ -435,18 +435,23 @@ void CustomDisplay::init_wifi_settings() {
 
 
     // 按钮行：全宽透明容器，内部右对齐
-    wifi_btn_row_ = lv_obj_create(wifi_group_);
-    lv_obj_set_size(wifi_btn_row_, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(wifi_btn_row_, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(wifi_btn_row_, 0, 0);
-    lv_obj_set_style_pad_all(wifi_btn_row_, 0, 0);
-    lv_obj_set_flex_flow(wifi_btn_row_, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(wifi_btn_row_, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER); // 主轴（水平）右对齐
+    // wifi_btn_row_ = lv_obj_create(wifi_group_);
+    // lv_obj_set_size(wifi_btn_row_, lv_pct(85), LV_SIZE_CONTENT);
+    // lv_obj_clear_flag(wifi_btn_row_, LV_OBJ_FLAG_SCROLLABLE);
+    // lv_obj_set_style_bg_opa(wifi_btn_row_, LV_OPA_TRANSP, 0);
+    // lv_obj_set_style_border_width(wifi_btn_row_, 0, 0);
+    // lv_obj_set_style_pad_all(wifi_btn_row_, 0, 0);
+    // lv_obj_set_flex_flow(wifi_btn_row_, LV_FLEX_FLOW_ROW);
+    // lv_obj_set_flex_align(wifi_btn_row_, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER); // 主轴（水平）右对齐
 
     // 连接按钮
-    connect_btn_ = lv_obj_create(wifi_btn_row_);
-    lv_obj_set_size(connect_btn_, 100, 40);
+    connect_btn_ = lv_obj_create(pwd_section_);
+    lv_obj_set_size(connect_btn_, lv_pct(23), 40);
     lv_obj_add_flag(connect_btn_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(connect_btn_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(connect_btn_, lv_color_hex(0x6f6b6b), 0);
+    lv_obj_set_style_border_width(connect_btn_, 0, 0);
+    lv_obj_set_style_radius(connect_btn_, 5, 0);
     lv_obj_set_user_data(connect_btn_, this);
     lv_obj_add_event_cb(connect_btn_, [](lv_event_t* event) {
         auto* display = static_cast<CustomDisplay*>(lv_event_get_user_data(event));
@@ -454,12 +459,10 @@ void CustomDisplay::init_wifi_settings() {
             display->OnConnectPress();
         }
     }, LV_EVENT_CLICKED, this);
-    lv_obj_set_style_bg_color(connect_btn_, lv_color_hex(0xff6b6b), 0);
-    lv_obj_set_style_border_width(connect_btn_, 0, 0);
-    lv_obj_set_style_radius(connect_btn_, 5, 0);
-
+    
     lv_obj_t* connect_label = lv_label_create(connect_btn_);
     lv_label_set_text(connect_label, "Connect");
+    lv_obj_set_size(connect_label, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_text_color(connect_label, lv_color_hex(0xffffff), 0);
     lv_obj_set_style_text_font(connect_label, &light_names_font, 0);
     lv_obj_center(connect_label);
@@ -550,6 +553,7 @@ void CustomDisplay::InitSettingControls(lv_obj_t* tile) {
     AddWifiSetupCallbacks();
 }
 
+
 void CustomDisplay::OnServerSaveSuccess() {
     ESP_LOGI(TAG, "Server settings saved successfully");
     // TODO: 处理保存成功
@@ -592,7 +596,7 @@ void CustomDisplay::init_key_board() {
 
     // 特殊按键（选中状态）—— 解决 ABC 等按键变白的问题
     auto sel = (lv_style_selector_t)LV_PART_ITEMS | (lv_style_selector_t)LV_STATE_CHECKED;
-    lv_obj_set_style_bg_color(key_board_, lv_color_hex(0x4db6ac), sel);
+    lv_obj_set_style_bg_color(key_board_, lv_color_hex(0x0f3460), sel);
     lv_obj_set_style_text_color(key_board_, lv_color_hex(0xffffff), sel);
 
     // 可选：按下按键时的反馈色
