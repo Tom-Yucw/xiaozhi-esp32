@@ -57,6 +57,97 @@ void CustomDisplay::RefreshFonts() {
 }
 
 
+void CustomDisplay::BottomEventCB(lv_event_t* e) {
+    // user_data 现在传递的是 CustomDisplay*（即 this）
+    auto* self = static_cast<CustomDisplay*>(lv_event_get_user_data(e));
+    if (self == nullptr) return;
+
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_obj_t* ta = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    auto id = static_cast<BottomId>(reinterpret_cast<uintptr_t>(lv_obj_get_user_data(ta))); // 对象 user_data
+
+    lv_obj_t* label = lv_obj_get_child(ta, 0);
+    const char* text = lv_label_get_text(label);
+    ESP_LOGI(TAG, "Btn %s[id=%d] is clicked", text, static_cast<int>(id));
+ 
+    switch (id) {
+        case kBottomRoom:
+            // TODO: 房间保存逻辑
+            break;
+        case kBottomConn:
+            self->OnConnectPress();
+            break;
+        case kBottomPort:
+            self->OnSavePress();
+            break;
+    }
+}
+
+void CustomDisplay::InputEventCB(lv_event_t* e) {
+    // user_data 现在传递的是 CustomDisplay*（即 this）
+    auto* self = static_cast<CustomDisplay*>(lv_event_get_user_data(e));
+    if (self == nullptr) return;
+
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_obj_t* ta = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    lv_obj_t* kb = self->key_board_;   // 直接通过成员变量取键盘
+
+    if (code == LV_EVENT_FOCUSED) {
+        lv_keyboard_set_textarea(kb, ta);
+        lv_obj_clear_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        self->reset_height_for_titleview(ta, false);
+    } else if (code == LV_EVENT_DEFOCUSED) {
+        lv_keyboard_set_textarea(kb, NULL);
+        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        self->reset_height_for_titleview(ta);
+    } else if (code == LV_EVENT_READY) {
+        // 这里可以根据 id 判断是哪个 input 输入，分别处理保存逻辑
+        auto id = reinterpret_cast<uintptr_t>(lv_obj_get_user_data(ta));
+        const char* text = lv_textarea_get_text(ta);
+        switch (id) {
+            case kInputPwd:
+                self->wifi_password_ = text ? text : "";
+                break;
+            case kInputIp:
+                self->server_ip_ = text ? text : "";
+                break;
+            case kInputPort:
+                self->server_port_ = text ? text : "";
+                break;
+        }
+        lv_keyboard_set_textarea(kb, NULL);
+        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_state(ta, LV_STATE_FOCUSED);
+        self->reset_height_for_titleview(ta);
+    } else if (code == LV_EVENT_CANCEL) {
+        lv_keyboard_set_textarea(kb, NULL);
+        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_state(ta, LV_STATE_FOCUSED);
+        self->reset_height_for_titleview(ta);
+    }
+}
+
+void CustomDisplay::ComboboxEventCB(lv_event_t* e) {
+    // user_data 现在传递的是 CustomDisplay*（即 this）
+    auto* self = static_cast<CustomDisplay*>(lv_event_get_user_data(e));
+    if (self == nullptr) return;
+
+    lv_obj_t* dropdown = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    lv_obj_t* list = lv_dropdown_get_list(dropdown);
+    if (list == nullptr) return;
+
+    lv_obj_set_style_bg_color(list, lv_color_hex(0x1b263b), 0);
+    lv_obj_set_style_border_color(list, lv_color_hex(0x3d565c), 0);
+    lv_obj_set_style_text_color(list, lv_color_hex(0xffffff), 0);
+    lv_obj_set_style_text_font(list, &light_names_font, 0);
+
+    char buf[20];
+    lv_dropdown_get_selected_str(dropdown, buf, sizeof(buf)); // 获取选中项的文本
+    ESP_LOGI(TAG, "Selected room %s", buf);
+}
+
+
+
 void CustomDisplay::init_top_bar() {
     if (top_bar_ == nullptr) return;
 
@@ -189,7 +280,7 @@ void CustomDisplay::init_tab_view() {
 
 
 void CustomDisplay::InitLightControls(lv_obj_t* tile) {
-    light_page_ = lv_obj_create(tile);
+    auto light_page_ = lv_obj_create(tile);
     lv_obj_set_size(light_page_, lv_pct(100), lv_pct(100));
     lv_obj_set_flex_flow(light_page_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(light_page_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -308,30 +399,82 @@ void CustomDisplay::SetLight(int index, bool on) {
 }
 
 
-lv_obj_t* CustomDisplay::make_btn(lv_obj_t* parent, const char* name,
-                                  lv_event_cb_t event_cb,
-                                  lv_event_code_t filter,
-                                  void* user_data) {
+void CustomDisplay::make_btn(lv_obj_t* parent, const char* name, BottomId id) {
     lv_obj_t* btn = lv_obj_create(parent);
     lv_obj_set_size(btn, lv_pct(23), 40);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(0x6f6b6b), 0);
-    lv_obj_set_style_border_width(btn, 0, 0);
     lv_obj_set_style_radius(btn, 5, 0);
-    lv_obj_set_user_data(btn, this);
+    lv_obj_set_style_border_width(btn, 0, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_pad_all(btn, 0, 0);
 
-    // user_data 通过第 4 个参数传给事件回调
-    lv_obj_add_event_cb(btn, event_cb, filter, user_data ? user_data : this);
-    
+    // ---------- 默认状态 ----------
+    auto sel_def = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_DEFAULT;
+    lv_obj_set_style_bg_color(btn, lv_color_hex(0x6f6b6b), sel_def);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, sel_def);
+
+    // ---------- 按下状态：变暗 + 微缩 + 阴影下沉 ----------
+    auto sel_press = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_PRESSED;
+    lv_obj_set_style_bg_color(btn, lv_color_hex(0x3f3b3b), sel_press);
+    lv_obj_set_style_transform_width(btn,  -4, sel_press); // 左右各缩 2px
+    lv_obj_set_style_transform_height(btn, -4, sel_press); // 上下各缩 2px
+    lv_obj_set_style_shadow_width(btn, 6, sel_press);
+    lv_obj_set_style_shadow_opa(btn, LV_OPA_30, sel_press);
+    lv_obj_set_style_shadow_color(btn, lv_color_hex(0x000000), sel_press);
+
+    // ---------- 过渡动画（让状态切换不是瞬间跳变） ----------
+    static const lv_style_prop_t trans_props[] = {
+        LV_STYLE_BG_COLOR,
+        LV_STYLE_TRANSFORM_WIDTH,
+        LV_STYLE_TRANSFORM_HEIGHT,
+        LV_STYLE_SHADOW_WIDTH,
+        LV_STYLE_SHADOW_OPA,
+        LV_STYLE_PROP_INV
+    };
+    static lv_style_transition_dsc_t trans;
+    static bool trans_inited = false;
+    if (!trans_inited) {
+        lv_style_transition_dsc_init(&trans, trans_props, lv_anim_path_ease_out, 120, 0, nullptr);
+        trans_inited = true;
+    }
+    lv_obj_set_style_transition(btn, &trans, sel_def);
+    lv_obj_set_style_transition(btn, &trans, sel_press);
+
+    lv_obj_set_user_data(btn, reinterpret_cast<void*>(static_cast<uintptr_t>(id)));
+    lv_obj_add_event_cb(btn, BottomEventCB, LV_EVENT_CLICKED, this);
+
     lv_obj_t* label = lv_label_create(btn);
     lv_label_set_text(label, name);
     lv_obj_set_size(label, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_text_color(label, lv_color_hex(0xffffff), 0);
     lv_obj_set_style_text_font(label, &light_names_font, 0);
     lv_obj_center(label);
+}
 
-    return btn;
+void CustomDisplay::make_combbox(lv_obj_t* parent, const char* items, ComboxId id) {
+    auto list_container_ = lv_dropdown_create(parent);   // 行里创建下拉框
+    lv_obj_set_style_text_font(list_container_, &light_names_font, 0);
+    lv_dropdown_set_options(list_container_, items);      // \n 分隔的选项列表
+    lv_dropdown_set_dir(list_container_, LV_DIR_BOTTOM);  // 列表向下弹出（默认）[reference:4]
+    lv_obj_set_width(list_container_, lv_pct(45));        // 宽度占 60%，和之前布局一致
+    // 按钮部分：背景、边框、文字颜色
+    lv_obj_set_style_bg_color(list_container_, lv_color_hex(0x1b263b), 0);
+    lv_obj_set_style_border_color(list_container_, lv_color_hex(0x3d565c), 0);
+    lv_obj_set_style_text_color(list_container_, lv_color_hex(0xffffff), 0);
+
+    // ★ 创建后立刻设置列表样式，不要等到事件回调里
+    lv_obj_t* list = lv_dropdown_get_list(list_container_);
+    if (list != nullptr) {
+        auto sel =  (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_DEFAULT;
+        lv_obj_set_style_text_font(list, &light_names_font, sel);
+        lv_obj_set_style_bg_color(list, lv_color_hex(0x1b263b), sel);
+        lv_obj_set_style_border_color(list, lv_color_hex(0x3d565c), sel);
+        lv_obj_set_style_text_color(list, lv_color_hex(0xffffff), sel);
+    }
+
+    lv_obj_set_user_data(list_container_, reinterpret_cast<void*>(static_cast<uintptr_t>(id)));
+    lv_obj_add_event_cb(list_container_, ComboboxEventCB, LV_EVENT_VALUE_CHANGED, this);
 }
 
 lv_obj_t* CustomDisplay::make_groupbox(lv_obj_t* parent, const char* name) {
@@ -405,6 +548,8 @@ lv_obj_t* CustomDisplay::make_groupbox(lv_obj_t* parent, const char* name) {
     return context;
 }
 
+
+
 void CustomDisplay::reset_height_for_titleview(lv_obj_t* target, bool expand)
 {
     if(expand) {
@@ -433,49 +578,12 @@ void CustomDisplay::reset_height_for_titleview(lv_obj_t* target, bool expand)
     }
 }
 
-void CustomDisplay::ServerInputEventCb(lv_event_t* e) {
-    // user_data 现在传递的是 CustomDisplay*（即 this）
-    auto* self = static_cast<CustomDisplay*>(lv_event_get_user_data(e));
-    if (self == nullptr) return;
 
-    lv_event_code_t code = lv_event_get_code(e);
-    lv_obj_t* ta = static_cast<lv_obj_t*>(lv_event_get_target(e));
-    lv_obj_t* kb = self->key_board_;   // 直接通过成员变量取键盘
-
-    if (code == LV_EVENT_FOCUSED) {
-        lv_keyboard_set_textarea(kb, ta);
-        lv_obj_clear_flag(kb, LV_OBJ_FLAG_HIDDEN);
-        self->reset_height_for_titleview(ta, false);
-    } else if (code == LV_EVENT_DEFOCUSED) {
-        lv_keyboard_set_textarea(kb, NULL);
-        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-        self->reset_height_for_titleview(ta);
-    } else if (code == LV_EVENT_READY) {
-        // 这里可以根据 ta 判断是哪个 input 输入，分别处理保存逻辑
-        if(ta == self->ip_input_) {
-
-        } else if(ta == self->port_input_) {
-
-        } else if(ta == self->password_input_) {
-
-        }
-        lv_keyboard_set_textarea(kb, NULL);
-        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_state(ta, LV_STATE_FOCUSED);
-        self->reset_height_for_titleview(ta);
-    } else if (code == LV_EVENT_CANCEL) {
-        lv_keyboard_set_textarea(kb, NULL);
-        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_state(ta, LV_STATE_FOCUSED);
-        self->reset_height_for_titleview(ta);
-    }
-}
-
-void CustomDisplay::init_wifi_settings() {
-    wifi_group_ = make_groupbox(setting_page_, "WiFi设置");
+void CustomDisplay::init_wifi_settings(lv_obj_t* parent) {
+    auto wifi_group_ = make_groupbox(parent, "WiFi设置");
 
     // WiFi 标题行（标题 + SSID 名称）
-    wifi_section_ = lv_obj_create(wifi_group_);
+    auto wifi_section_ = lv_obj_create(wifi_group_);
     lv_obj_set_size(wifi_section_, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(wifi_section_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(wifi_section_, 0, 0);
@@ -483,37 +591,17 @@ void CustomDisplay::init_wifi_settings() {
     lv_obj_set_flex_flow(wifi_section_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(wifi_section_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-    ssid_label_ = lv_label_create(wifi_section_);
+    auto ssid_label_ = lv_label_create(wifi_section_);
     lv_label_set_text(ssid_label_, "Name:");
     lv_obj_set_size(ssid_label_, lv_pct(20), LV_SIZE_CONTENT);
     lv_obj_set_style_text_align(ssid_label_, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
     lv_obj_set_style_text_color(ssid_label_, lv_color_hex(0xffffff), 0);
 
     // SSID 列表容器（下拉框）
-    ssid_list_container_ = lv_dropdown_create(wifi_section_);   // 在 WiFi 行里创建下拉框
-    lv_dropdown_set_options(ssid_list_container_, "202");      // \n 分隔的选项列表[reference:3]
-    lv_dropdown_set_dir(ssid_list_container_, LV_DIR_BOTTOM);  // 列表向下弹出（默认）[reference:4]
-    lv_obj_set_width(ssid_list_container_, lv_pct(70));        // 宽度占 60%，和之前布局一致
-    // 按钮部分：背景、边框、文字颜色
-    lv_obj_set_style_bg_color(ssid_list_container_, lv_color_hex(0x1b263b), 0);
-    lv_obj_set_style_border_color(ssid_list_container_, lv_color_hex(0x3d565c), 0);
-    lv_obj_set_style_text_color(ssid_list_container_, lv_color_hex(0xffffff), 0);
-    lv_obj_add_event_cb(ssid_list_container_, [](lv_event_t* e) {
-        lv_obj_t* dropdown = static_cast<lv_obj_t*>(lv_event_get_target(e));
-        lv_obj_t* list = lv_dropdown_get_list(dropdown);
-        if (list == nullptr) return;
-        lv_obj_set_style_bg_color(list, lv_color_hex(0x1b263b), 0);
-        lv_obj_set_style_border_color(list, lv_color_hex(0x3d565c), 0);
-        lv_obj_set_style_text_color(list, lv_color_hex(0xffffff), 0);
-        lv_obj_set_style_text_font(list, &light_names_font, 0);
-
-        char buf[32];
-        lv_dropdown_get_selected_str(dropdown, buf, sizeof(buf)); // 获取选中项的文本[reference:6]
-        // 在这里把 buf 里的 SSID 保存下来，或传给后续连接逻辑
-    }, LV_EVENT_VALUE_CHANGED, this);
+    make_combbox(wifi_section_, "202", kComboxSSID);
 
     // 密码输入区域（初始隐藏）
-    pwd_section_ = lv_obj_create(wifi_group_);
+    auto pwd_section_ = lv_obj_create(wifi_group_);
     lv_obj_set_size(pwd_section_, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(pwd_section_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(pwd_section_, 0, 0);
@@ -527,30 +615,27 @@ void CustomDisplay::init_wifi_settings() {
     lv_obj_set_style_text_align(pwd_label, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
     lv_obj_set_style_text_color(pwd_label, lv_color_hex(0xffffff), 0);
 
-    password_input_ = lv_textarea_create(pwd_section_);
+    auto password_input_ = lv_textarea_create(pwd_section_);
     lv_textarea_set_one_line(password_input_, true);      // 单行模式，高度紧凑
     lv_textarea_set_password_mode(password_input_, true); // 密码模式：输入显示为圆点
     lv_textarea_set_placeholder_text(password_input_, "******");
     lv_obj_set_width(password_input_, lv_pct(45));        // 和 label 时占的宽度一致
     lv_obj_set_style_bg_opa(password_input_, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_text_color(password_input_, lv_color_hex(0xffff00), LV_PART_MAIN);
-    lv_obj_add_event_cb(password_input_, ServerInputEventCb, LV_EVENT_ALL, this);
+    lv_obj_set_style_border_color(password_input_, lv_color_hex(0x3d565c), 0);
+    lv_obj_set_user_data(password_input_, reinterpret_cast<void*>(kInputPwd));
+    lv_obj_add_event_cb(password_input_, InputEventCB, LV_EVENT_ALL, this);
 
     // 连接按钮
-    connect_btn_ = make_btn(pwd_section_, "Connect",  [](lv_event_t* event) {
-        auto* display = static_cast<CustomDisplay*>(lv_event_get_user_data(event));
-        if (display != nullptr) {
-            display->OnConnectPress();
-        }
-    }, LV_EVENT_CLICKED, this);
+    make_btn(pwd_section_, "Connect", kBottomConn);
 }
 
-void CustomDisplay::init_server_settings() {
+void CustomDisplay::init_server_settings(lv_obj_t* parent) {
     // ==================== Server 分组 ====================
-    server_group_ = make_groupbox(setting_page_, "Server 设置");
+    auto server_group_ = make_groupbox(parent, "Server 设置");
 
     // Server 标题行（标题 + IP + 端口）
-    server_section_ = lv_obj_create(server_group_);
+    auto server_section_ = lv_obj_create(server_group_);
     lv_obj_set_size(server_section_, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(server_section_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(server_section_, 0, 0);
@@ -565,16 +650,18 @@ void CustomDisplay::init_server_settings() {
     lv_obj_set_style_text_color(server_title, lv_color_hex(0xffffff), 0);
 
     // IP
-    ip_input_ = lv_textarea_create(server_section_);
+    auto ip_input_ = lv_textarea_create(server_section_);
     lv_textarea_set_one_line(ip_input_, true);      // 单行模式，高度紧凑
     lv_textarea_set_placeholder_text(ip_input_, "192.168.3.5");
     lv_obj_set_width(ip_input_, lv_pct(70));        // 和 label 时占的宽度一致
     lv_obj_set_style_bg_opa(ip_input_, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_text_color(ip_input_, lv_color_hex(0xffff00), LV_PART_MAIN);
-    lv_obj_add_event_cb(ip_input_, ServerInputEventCb, LV_EVENT_ALL, this);
+    lv_obj_set_style_border_color(ip_input_, lv_color_hex(0x3d565c), 0);
+    lv_obj_set_user_data(ip_input_, reinterpret_cast<void*>(kInputIp));
+    lv_obj_add_event_cb(ip_input_, InputEventCB, LV_EVENT_ALL, this);
 
     // Port
-    port_section_ = lv_obj_create(server_group_);
+    auto port_section_ = lv_obj_create(server_group_);
     lv_obj_set_size(port_section_, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(port_section_, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(port_section_, 0, 0);
@@ -588,29 +675,50 @@ void CustomDisplay::init_server_settings() {
     lv_obj_set_style_text_align(port_label, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
     lv_obj_set_style_text_color(port_label, lv_color_hex(0xffffff), 0);
 
-    port_input_ = lv_textarea_create(port_section_);
+    auto port_input_ = lv_textarea_create(port_section_);
     lv_textarea_set_one_line(port_input_, true);      // 单行模式，高度紧凑
     lv_textarea_set_placeholder_text(port_input_, "3000");
     lv_obj_set_width(port_input_, lv_pct(45));        // 和 label 时占的宽度一致
     lv_obj_set_style_bg_opa(port_input_, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_text_color(port_input_, lv_color_hex(0xffff00), LV_PART_MAIN);
-    lv_obj_add_event_cb(port_input_, ServerInputEventCb, LV_EVENT_ALL, this);
+    lv_obj_set_style_border_color(port_input_, lv_color_hex(0x3d565c), 0);
+    lv_obj_set_user_data(port_input_, reinterpret_cast<void*>(kInputPort));
+    lv_obj_add_event_cb(port_input_, InputEventCB, LV_EVENT_ALL, this);
 
 
     // Server 保存按钮（初始隐藏）
-    save_btn_ = make_btn(port_section_, "Save", [](lv_event_t* event) {
-        auto* display = static_cast<CustomDisplay*>(lv_event_get_user_data(event));
-        if (display != nullptr) {
-            display->OnSavePress();
-        }
-    }, LV_EVENT_CLICKED, this);
+    make_btn(port_section_, "Save", kBottomPort);
 }
 
-void CustomDisplay::init_room_settings() {}
+void CustomDisplay::init_room_settings(lv_obj_t* parent) {
+    auto room_group_ = make_groupbox(parent, "房间");
+
+    // WiFi 标题行（标题 + SSID 名称）
+    auto room_section_ = lv_obj_create(room_group_);
+    lv_obj_set_size(room_section_, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(room_section_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(room_section_, 0, 0);
+    lv_obj_set_style_pad_all(room_section_, 0, 0);
+    lv_obj_set_flex_flow(room_section_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(room_section_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    auto label_ = lv_label_create(room_section_);
+    lv_label_set_text(label_, "选择房间:");
+    lv_obj_set_size(label_, lv_pct(20), LV_SIZE_CONTENT);
+    lv_obj_set_style_text_font(label_, &light_names_font, 0);
+    lv_obj_set_style_text_align(label_, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
+    lv_obj_set_style_text_color(label_, lv_color_hex(0xffffff), 0);
+
+    // SSID 列表容器（下拉框）
+    make_combbox(room_section_, "主卫\n主卧\n次卧\n书房\n餐厅\n客厅\n儿童房", kComboxRoom);
+
+    // 保存按钮
+    make_btn(room_section_, "Save", kBottomRoom);
+}
 
 void CustomDisplay::InitSettingControls(lv_obj_t* tile) {
     // ================= 主页面：水平排列两个分组 =================
-    setting_page_ = lv_obj_create(tile);
+    auto setting_page_ = lv_obj_create(tile);
     lv_obj_set_size(setting_page_, lv_pct(100), lv_pct(100));
     lv_obj_set_flex_flow(setting_page_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(setting_page_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
@@ -622,11 +730,11 @@ void CustomDisplay::InitSettingControls(lv_obj_t* tile) {
     lv_obj_set_scroll_dir(setting_page_, LV_DIR_ALL);   // 仅水平滚动
     lv_obj_clean(setting_page_);
    
-    init_wifi_settings();
-    
-    init_server_settings();
+    init_room_settings(setting_page_);
 
-    init_room_settings();
+    init_wifi_settings(setting_page_);
+    
+    init_server_settings(setting_page_);
 
     // 事件回调注册
     AddWifiSetupCallbacks();

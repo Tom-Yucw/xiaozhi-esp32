@@ -41,7 +41,9 @@ public:
         int index = -1;
     };
 
-    static void ServerInputEventCb(lv_event_t* e);
+    static void BottomEventCB(lv_event_t* e);
+    static void InputEventCB(lv_event_t* e);
+    static void ComboboxEventCB(lv_event_t* e);
 
 protected:
     void SetupUI() override; // 重写 UI 构建函数，在初始化时调用
@@ -58,16 +60,31 @@ private:
     void init_tab_view();
     void init_notification_popup();
 
+    
+    enum InputId : uintptr_t {
+        kInputPwd  = 0,
+        kInputIp   = 1,
+        kInputPort = 2,
+    };
+
+    enum ComboxId : uintptr_t {
+        kComboxSSID  = 0,
+        kComboxRoom   = 1,
+    };
+
+    enum BottomId : uintptr_t {
+        kBottomRoom  = 0,
+        kBottomConn  = 1,
+        kBottomPort  = 2,
+    };
+
 
     lv_obj_t* make_groupbox(lv_obj_t* parent, const char* name);
-    lv_obj_t* make_btn(lv_obj_t* parent, const char* name,
-                       lv_event_cb_t event_cb,
-                       lv_event_code_t filter = LV_EVENT_CLICKED,
-                       void* user_data = nullptr);
+    void make_btn(lv_obj_t* parent, const char* name, BottomId id);
+    void make_combbox(lv_obj_t* parent, const char* items,ComboxId id);
 
 
     // 灯控制 UI
-    lv_obj_t* light_page_ = nullptr;                  // 第一页容器
     static constexpr int kLightCount = 5;
     std::array<lv_obj_t*, kLightCount> light_btns_{}; 
     std::array<LightButtonCtx, kLightCount> light_ctx_{};
@@ -77,7 +94,6 @@ private:
     void InitLightControls(lv_obj_t* tile);
     void OnLightToggle(int index);
 
-
     // 设置页签
     void reset_height_for_titleview(lv_obj_t* target, bool expand = true);
     void InitSettingControls(lv_obj_t* tile);
@@ -86,17 +102,7 @@ private:
     std::vector<std::string> saved_ssid_list_;        // 已保存的 WiFi 列表
     std::string selected_ssid_;                       // 当前选中的 WiFi
     std::string wifi_password_;                       // WiFi 密码输入
-    lv_obj_t* setting_page_ = nullptr;                // 第二页容器（设置页面）
-    lv_obj_t* ssid_label_ = nullptr;                  // WiFi SSID 标签
-    lv_obj_t* password_input_ = nullptr;              // 密码输入框
-    lv_obj_t* connect_btn_ = nullptr;                 // 连接按钮
-    lv_obj_t* ssid_list_container_ = nullptr;         // SSID 列表容器（模拟下拉框）
-
-    lv_obj_t* wifi_group_   = nullptr;                // WiFi 分组容器
-    lv_obj_t* wifi_section_ = nullptr;                // SSID 输入区域
-    lv_obj_t* pwd_section_ = nullptr;                 // 密码输入区域
-
-    void init_wifi_settings();
+    void init_wifi_settings(lv_obj_t* parent);
     void OnPasswordSubmit();
     void OnConnectPress();
     void AddWifiSetupCallbacks();
@@ -104,18 +110,10 @@ private:
     // Server 设置 UI
     std::string server_ip_;                           // Server IP
     std::string server_port_;                         // Server 端口
-    lv_obj_t* ip_input_ = nullptr;                    // IP 输入框
-    lv_obj_t* port_input_ = nullptr;                  // 端口输入框
-    lv_obj_t* save_btn_ = nullptr;                    // 保存按钮
-
-    lv_obj_t* server_group_ = nullptr;                // Server 分组容器
-    lv_obj_t* server_section_ = nullptr;              // Server 设置区域
-    lv_obj_t* port_section_ = nullptr;                // Port 输入区域
-
-    void init_server_settings();
+    void init_server_settings(lv_obj_t* parent);
     void OnSavePress();
 
     // 房间设置
-    void init_room_settings();
+    void init_room_settings(lv_obj_t* parent);
 
 };
