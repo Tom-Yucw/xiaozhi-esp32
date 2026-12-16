@@ -3,10 +3,6 @@
 #include "display/lcd_display.h"
 #include "lvgl.h"
 #include <array>
-// #include <memory>
-// #include <string>
-// #include <vector>
-// #include <functional>
 
 class CustomDisplay : public RgbLcdDisplay {
 public:
@@ -26,9 +22,6 @@ public:
     // 灯控制接口
     void SetLight(int index, bool on);
     bool GetLightState(int index) const { return light_states_[index]; }
-
-    // WiFi 设置接口
-    std::vector<std::string> GetSavedSsidList() const { return saved_ssid_list_; }
 
     // Server 设置接口
     void OnServerSaveSuccess();
@@ -62,26 +55,27 @@ private:
 
     
     enum InputId : uintptr_t {
-        kInputPwd  = 0,
-        kInputIp   = 1,
-        kInputPort = 2,
+        kInputPwd,
+        kInputIp,
+        kInputPort,
     };
 
     enum ComboxId : uintptr_t {
-        kComboxSSID  = 0,
-        kComboxRoom   = 1,
+        kComboxSSID,
+        kComboxRoom,
     };
 
     enum BottomId : uintptr_t {
-        kBottomRoom  = 0,
-        kBottomConn  = 1,
-        kBottomPort  = 2,
+        kBottomRoom,
+        kBottomConn,
+        kBottomScan,
+        kBottomPort,
     };
 
 
     lv_obj_t* make_groupbox(lv_obj_t* parent, const char* name);
-    void make_btn(lv_obj_t* parent, const char* name, BottomId id);
-    void make_combbox(lv_obj_t* parent, const char* items,ComboxId id);
+    lv_obj_t* make_btn(lv_obj_t* parent, const char* name, BottomId id);
+    lv_obj_t* make_combbox(lv_obj_t* parent, const char* items,ComboxId id);
 
 
     // 灯控制 UI
@@ -99,7 +93,11 @@ private:
     void InitSettingControls(lv_obj_t* tile);
 
     // WiFi 设置 UI
-    std::vector<std::string> saved_ssid_list_;        // 已保存的 WiFi 列表
+
+    lv_obj_t* wifi_ssid_dropdown_ = nullptr;
+    std::atomic<bool> wifi_scan_running_{false};
+    void StartWifiScan();
+
     std::string selected_ssid_;                       // 当前选中的 WiFi
     std::string wifi_password_;                       // WiFi 密码输入
     void init_wifi_settings(lv_obj_t* parent);

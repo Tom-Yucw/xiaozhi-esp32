@@ -4,6 +4,7 @@
 #include <material_symbols.h>
 #include <noto_emoji.h>
 #include "config.h"
+#include "wifi_manager.h"
 
 static const char* TAG = "CustomDisplay";
 
@@ -76,6 +77,9 @@ void CustomDisplay::BottomEventCB(lv_event_t* e) {
             break;
         case kBottomConn:
             self->OnConnectPress();
+            break;
+        case kBottomScan:
+            self->StartWifiScan();
             break;
         case kBottomPort:
             self->OnSavePress();
@@ -399,7 +403,7 @@ void CustomDisplay::SetLight(int index, bool on) {
 }
 
 
-void CustomDisplay::make_btn(lv_obj_t* parent, const char* name, BottomId id) {
+lv_obj_t* CustomDisplay::make_btn(lv_obj_t* parent, const char* name, BottomId id) {
     lv_obj_t* btn = lv_obj_create(parent);
     lv_obj_set_size(btn, lv_pct(23), 40);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
@@ -450,9 +454,11 @@ void CustomDisplay::make_btn(lv_obj_t* parent, const char* name, BottomId id) {
     lv_obj_set_style_text_color(label, lv_color_hex(0xffffff), 0);
     lv_obj_set_style_text_font(label, &light_names_font, 0);
     lv_obj_center(label);
+
+    return btn;
 }
 
-void CustomDisplay::make_combbox(lv_obj_t* parent, const char* items, ComboxId id) {
+lv_obj_t* CustomDisplay::make_combbox(lv_obj_t* parent, const char* items, ComboxId id) {
     auto list_container_ = lv_dropdown_create(parent);   // 行里创建下拉框
     lv_obj_set_style_text_font(list_container_, &light_names_font, 0);
     lv_dropdown_set_options(list_container_, items);      // \n 分隔的选项列表
@@ -475,6 +481,8 @@ void CustomDisplay::make_combbox(lv_obj_t* parent, const char* items, ComboxId i
 
     lv_obj_set_user_data(list_container_, reinterpret_cast<void*>(static_cast<uintptr_t>(id)));
     lv_obj_add_event_cb(list_container_, ComboboxEventCB, LV_EVENT_VALUE_CHANGED, this);
+
+    return list_container_;
 }
 
 lv_obj_t* CustomDisplay::make_groupbox(lv_obj_t* parent, const char* name) {
@@ -579,6 +587,75 @@ void CustomDisplay::reset_height_for_titleview(lv_obj_t* target, bool expand)
 }
 
 
+void CustomDisplay::StartWifiScan() {
+    if (wifi_scan_running_.load()) return;
+    wifi_scan_running_.store(true);
+    SetStatus("扫描中...");
+
+    auto& wifi = WifiManager::GetInstance();
+    wifi.RequestExternalScan();
+
+    xTaskCreate([](void* arg) {
+        auto* self = static_cast<CustomDisplay*>(arg);
+        auto& wifi = WifiManager::GetInstance();
+
+        std::vector<std::string> ssids;
+        for (int i = 0; i < 50; i++) {          // 最多等待 5 秒
+            vTaskDelay(pdMS_TO_TICKS(100));
+            ssids = wifi.GetScannedSsids();
+            if (!ssids.empty()) break;
+        }
+
+        std::string list;
+        for (auto& s : ssids) {
+            if (!list.empty()) list += "\n";
+            list += s;
+        }
+
+        // 通过 WifiManager 获取当前已连接的 SSID
+        std::string connected = wifi.GetSsid();
+
+        // ... 后续 lv_async_call 更新下拉框的代码不变 ...
+        // 使用 list 和 connected
+        struct Payload {
+            CustomDisplay* self;
+            std::string list;
+            std::string connected_ssid;
+        };
+        auto* p = new Payload{self, list, connected};
+
+        // 回 UI 线程
+        {
+            DisplayLockGuard lock(self);
+            lv_async_call([](void* ud) {
+                auto* pld = static_cast<Payload*>(ud);
+                {
+                    DisplayLockGuard lock(pld->self);
+ 
+                    if (!pld->list.empty() && pld->self->wifi_ssid_dropdown_ != nullptr && lv_obj_is_valid(pld->self->wifi_ssid_dropdown_)) {
+                        lv_dropdown_set_options(pld->self->wifi_ssid_dropdown_, pld->list.c_str());
+                        int sel = -1;
+                        if (!pld->connected_ssid.empty()) {
+                            sel = lv_dropdown_get_option_index(pld->self->wifi_ssid_dropdown_, pld->connected_ssid.c_str());
+                        }
+                        lv_dropdown_set_selected(pld->self->wifi_ssid_dropdown_, (sel >= 0) ? sel : 0);
+                        ESP_LOGI(TAG, "WiFi list updated, connected='%s', sel=%d", pld->connected_ssid.c_str(), sel);
+                    } else {
+                        ESP_LOGW(TAG, "WiFi scan finished but list empty");
+                    }
+                }
+
+                pld->self->SetStatus("");
+                pld->self->wifi_scan_running_.store(false);
+                delete pld;
+            }, p);
+        }
+
+        self->wifi_scan_running_.store(false);
+        vTaskDelete(nullptr);
+    }, "wifi_scan_wait", 4096, this, 5, nullptr);
+}
+
 void CustomDisplay::init_wifi_settings(lv_obj_t* parent) {
     auto wifi_group_ = make_groupbox(parent, "WiFi设置");
 
@@ -597,8 +674,9 @@ void CustomDisplay::init_wifi_settings(lv_obj_t* parent) {
     lv_obj_set_style_text_align(ssid_label_, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
     lv_obj_set_style_text_color(ssid_label_, lv_color_hex(0xffffff), 0);
 
-    // SSID 列表容器（下拉框）
-    make_combbox(wifi_section_, "202", kComboxSSID);
+    // SSID 列表容器（下拉框）, 扫描按钮
+    wifi_ssid_dropdown_ = make_combbox(wifi_section_, selected_ssid_.c_str(), kComboxSSID);
+    make_btn(wifi_section_, LV_SYMBOL_REFRESH" Scan", kBottomScan);
 
     // 密码输入区域（初始隐藏）
     auto pwd_section_ = lv_obj_create(wifi_group_);
@@ -818,6 +896,7 @@ void CustomDisplay::init_notification_popup() {
     lv_obj_move_foreground(notification_label_);
 }
 
+
 void CustomDisplay::SetupUI() {
     if (setup_ui_called_) {
         ESP_LOGW(TAG, "SetupUI() called multiple times, skipping duplicate call");
@@ -839,6 +918,8 @@ void CustomDisplay::SetupUI() {
     init_top_bar();
     init_tab_view();
     init_notification_popup();
+
+    StartWifiScan();
 }
 
 void CustomDisplay::SetStatus(const char* status) {
