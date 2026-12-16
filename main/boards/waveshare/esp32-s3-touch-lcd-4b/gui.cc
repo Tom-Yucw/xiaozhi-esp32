@@ -1,3 +1,4 @@
+#include <set>
 #include "gui.h"
 #include "display/lcd_display.h"
 #include "lvgl_theme.h"
@@ -587,10 +588,22 @@ void CustomDisplay::reset_height_for_titleview(lv_obj_t* target, bool expand)
 }
 
 
+void CustomDisplay::ShowScanningNotification() {
+    if (notification_label_ == nullptr) return;
+    lv_label_set_text(notification_label_, "扫描中...");
+    lv_obj_remove_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(notification_label_);
+}
+
+void CustomDisplay::HideScanningNotification() {
+    if (notification_label_ == nullptr) return;
+    lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
+}
+
 void CustomDisplay::StartWifiScan() {
     if (wifi_scan_running_.load()) return;
     wifi_scan_running_.store(true);
-    SetStatus("扫描中...");
+    ShowScanningNotification();
 
     auto& wifi = WifiManager::GetInstance();
     wifi.RequestExternalScan();
@@ -607,22 +620,22 @@ void CustomDisplay::StartWifiScan() {
         }
 
         std::string list;
+        std::set<std::string> seen;
         for (auto& s : ssids) {
+            if (!seen.insert(s).second) continue;
             if (!list.empty()) list += "\n";
             list += s;
         }
 
         // 通过 WifiManager 获取当前已连接的 SSID
-        std::string connected = wifi.GetSsid();
+        self->selected_ssid_ = wifi.GetSsid();
 
-        // ... 后续 lv_async_call 更新下拉框的代码不变 ...
-        // 使用 list 和 connected
         struct Payload {
             CustomDisplay* self;
             std::string list;
             std::string connected_ssid;
         };
-        auto* p = new Payload{self, list, connected};
+        auto* p = new Payload{self, list, self->selected_ssid_};
 
         // 回 UI 线程
         {
@@ -645,7 +658,7 @@ void CustomDisplay::StartWifiScan() {
                     }
                 }
 
-                pld->self->SetStatus("");
+                pld->self->HideScanningNotification(); 
                 pld->self->wifi_scan_running_.store(false);
                 delete pld;
             }, p);

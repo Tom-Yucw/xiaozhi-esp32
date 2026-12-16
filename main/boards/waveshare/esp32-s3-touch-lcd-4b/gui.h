@@ -96,6 +96,8 @@ private:
 
     lv_obj_t* wifi_ssid_dropdown_ = nullptr;
     std::atomic<bool> wifi_scan_running_{false};
+    void ShowScanningNotification();
+    void HideScanningNotification();
     void StartWifiScan();
 
     std::string selected_ssid_;                       // 当前选中的 WiFi
