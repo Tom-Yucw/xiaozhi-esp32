@@ -1,17 +1,21 @@
-#include <set>
-#include "gui.h"
-#include "display/lcd_display.h"
-#include "lvgl_theme.h"
 #include <material_symbols.h>
 #include <noto_emoji.h>
+#include <set>
+
+#include "board.h"              // Board::GetInstance()
+#include "cJSON.h"
 #include "config.h"
+#include "display/lcd_display.h"
+#include "gui.h"
+#include "lvgl_theme.h"
+#include "network_interface.h"  // NetworkInterface::CreateHttp()
 #include "wifi_manager.h"
 
 static const char* TAG = "CustomDisplay";
 
 // 灯的名称配置 {"马桶", "浴室", "洗漱", "浴缸", "灯带"};
-static constexpr int kLightCount = 5;   // 共5个灯
-const static char* LIGHT_NAMES[] = {"马桶", "淋浴", "洗漱", "浴缸", "灯带"};
+const static char* light_room_zhuwei[] = {"洗漱", "马桶", "浴缸", "淋浴", "灯带"};
+const static char* light_room_shufang[] = {"右柜", "左柜", "茶柜", "窗帘", "主灯", "吊灯"};
 
 LV_IMG_DECLARE(light_on_image);
 LV_IMG_DECLARE(light_off_image);
@@ -21,12 +25,7 @@ CustomDisplay::CustomDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_h
                              int width, int height, int offset_x, int offset_y,
                              bool mirror_x, bool mirror_y, bool swap_xy)
     : RgbLcdDisplay(panel_io, panel, width, height, offset_x, offset_y, mirror_x, mirror_y, swap_xy) {
-        
-    // 初始化 5 个灯的状态为关闭
-    for (int i = 0; i < kLightCount; ++i) {
-        light_ctx_[i].display = this;
-        light_ctx_[i].index = i;
-    }
+
 }
 
 static const lv_font_t* ResolveFont(LvglTheme* theme) {
@@ -74,7 +73,7 @@ void CustomDisplay::BottomEventCB(lv_event_t* e) {
  
     switch (id) {
         case kBottomRoom:
-            // TODO: 房间保存逻辑
+            self->OnChangeRoom();
             break;
         case kBottomConn:
             self->OnConnectPress();
@@ -138,6 +137,8 @@ void CustomDisplay::ComboboxEventCB(lv_event_t* e) {
     if (self == nullptr) return;
 
     lv_obj_t* dropdown = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    auto id = static_cast<ComboxId>(reinterpret_cast<uintptr_t>(lv_obj_get_user_data(dropdown))); // 对象 user_data
+
     lv_obj_t* list = lv_dropdown_get_list(dropdown);
     if (list == nullptr) return;
 
@@ -148,7 +149,36 @@ void CustomDisplay::ComboboxEventCB(lv_event_t* e) {
 
     char buf[20];
     lv_dropdown_get_selected_str(dropdown, buf, sizeof(buf)); // 获取选中项的文本
+
+    switch (id)
+    {
+    case kComboxSSID:
+        self->selected_ssid_ = buf;
+        break;
+
+    case kComboxRoom:
+        self->current_room_ = buf;
+        break;
+    
+    default:
+        break;
+    }
     ESP_LOGI(TAG, "Selected room %s", buf);
+}
+
+void CustomDisplay::LightBtnEventCB(lv_event_t* e) {
+    lv_obj_t* ta = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    auto ctx = static_cast<LightButtonCtx*>(lv_event_get_user_data(e));
+    if (ctx == nullptr || ctx->self == nullptr || ctx->icon == nullptr) return;
+
+    // 切换状态
+    bool new_state = !ctx->status;
+    ctx->status = new_state;
+    ctx->self->SetLight(ctx->index, new_state);
+
+    if (ctx->icon != nullptr && lv_obj_is_valid(ctx->icon)) {
+        lv_image_set_src(ctx->icon, new_state ? &light_on_image : &light_off_image);
+    }
 }
 
 
@@ -284,8 +314,94 @@ void CustomDisplay::init_tab_view() {
 }
 
 
+lv_obj_t* CustomDisplay::make_a_light_btn(LightButtonCtx& lbc) {
+    lv_obj_t* btn = lv_button_create(light_page_);
+    lv_obj_set_height(btn, lbc.height); // 给固定高度即可(大于图标高度108)
+    lv_obj_set_width(btn, lbc.width);
+    
+    // 按钮内部 Flex 布局：左图标，右文字
+    lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    
+    // 给按钮内部一点内边距
+    lv_obj_set_style_pad_all(btn, 10, 0); 
+
+    // 默认状态：背景透明，去掉边框和阴影
+    auto sel = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_DEFAULT;
+    lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, sel);
+    lv_obj_set_style_border_width(btn, 2, sel);
+    lv_obj_set_style_shadow_width(btn, 2, sel);
+    lv_obj_set_style_border_color(btn, lv_color_hex(0x3f3f4a), LV_PART_MAIN);
+    lv_obj_set_style_radius(btn, 10, sel); // 保持圆角
+
+    // 选中（灯亮）状态：保持背景色
+    sel = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_CHECKED;
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, sel);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(0x7f7f7a), sel);
+
+    // 按下反馈（可选）：按住时颜色更深一点
+    sel = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_PRESSED;
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, sel);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(0x5f5f5a), sel);
+
+    // 让按钮支持 CHECKED 状态
+    lv_obj_add_flag(btn, LV_OBJ_FLAG_CHECKABLE);
+    if (lbc.status) { lv_obj_add_state(btn, LV_STATE_CHECKED); }
+
+    // 图片在左
+    lbc.icon = lv_image_create(btn);
+    // 根据状态判断初始加载哪张图, 注：你的图片尺寸是 48x77，这里不需要强行修改大小，维持原样即可。
+    lv_image_set_src(lbc.icon, lbc.status ? &light_on_image : &light_off_image);
+
+    // 文字在右
+    lv_obj_t* name_label = lv_label_create(btn);
+    lv_label_set_text(name_label, lbc.name.c_str());
+    lv_obj_set_style_text_font(name_label, &light_names_font, 0);
+    lv_obj_set_style_text_color(name_label, lv_color_white(), 0);
+
+    // 给文字和图标之间留一点间距：最后一排空隙更大一些
+    lv_obj_set_style_pad_left(name_label, lbc.inter, 0); 
+
+    // 事件回调
+    lv_obj_add_event_cb(btn, LightBtnEventCB, LV_EVENT_CLICKED, &lbc);
+
+    return btn;
+}
+
+void CustomDisplay::init_room_zhuwei_lights() {
+    lv_obj_clean(light_page_);
+    auto& arr = light_ctx_["zhuwei"];   // std::map 节点地址稳定
+    for (int i = 0; i < 5; i++) {
+        auto& ctx = arr[i];
+        ctx.index = i;
+        ctx.inter = (i == 4) ? 80 : 20;
+        ctx.self = this;
+        ctx.status = false;
+        ctx.height = 120;
+        ctx.width = (i == 4) ? DISPLAY_WIDTH - 40 : LV_PCT(46);  // 根据索引设置宽度：前4个占位一半，第5个占满整行
+        ctx.name = light_room_zhuwei[i];
+        make_a_light_btn(ctx);
+    }
+}
+
+void CustomDisplay::init_room_shufang_lights() {
+    lv_obj_clean(light_page_);
+    auto& arr = light_ctx_["shufang"];   // std::map 节点地址稳定
+    for (int i = 0; i < 6; i++) {
+        auto& ctx = arr[i];
+        ctx.index = i;
+        ctx.inter = 20;
+        ctx.self = this;
+        ctx.status = false;
+        ctx.height = 120;
+        ctx.width = LV_PCT(46);
+        ctx.name = light_room_shufang[i];
+        make_a_light_btn(ctx);
+    }
+}
+
 void CustomDisplay::InitLightControls(lv_obj_t* tile) {
-    auto light_page_ = lv_obj_create(tile);
+    light_page_ = lv_obj_create(tile);
     lv_obj_set_size(light_page_, lv_pct(100), lv_pct(100));
     lv_obj_set_flex_flow(light_page_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(light_page_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -293,7 +409,6 @@ void CustomDisplay::InitLightControls(lv_obj_t* tile) {
     lv_obj_set_style_bg_opa(light_page_, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(light_page_, 0, 0);
     lv_obj_set_scroll_dir(light_page_, LV_DIR_HOR); // 设置滚动方向仅为水平
-    lv_obj_clean(light_page_);
 
     // 1. 页面整体 Flex 布局：横向排列，允许换行
     lv_obj_set_flex_flow(light_page_, LV_FLEX_FLOW_ROW_WRAP);
@@ -309,97 +424,89 @@ void CustomDisplay::InitLightControls(lv_obj_t* tile) {
     lv_obj_set_style_bg_color(light_page_, lv_color_hex(0x1a1a2e), 0);
     lv_obj_set_style_bg_opa(light_page_, LV_OPA_COVER, 0);
 
-    for (int i = 0; i < kLightCount; i++) {
-        // 2. 创建普通按钮
-        lv_obj_t* btn = lv_button_create(light_page_);
-        
-        // 根据索引设置宽度：前4个占位一半，第5个占满整行
-        if (i < 4) {
-            lv_obj_set_width(btn, LV_PCT(46)); // 占据父容器宽度的46%
-        } else {
-            lv_obj_set_width(btn, DISPLAY_WIDTH - 40); // 最后一行占满全宽
-        }
-        lv_obj_set_height(btn, 120); // 给固定高度即可(大于图标高度108)
-        
-        // 3. 按钮内部 Flex 布局：左图标，右文字
-        lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        // 给按钮内部一点内边距
-        lv_obj_set_style_pad_all(btn, 10, 0); 
-        
-        // 3.1 默认状态：背景透明，去掉边框和阴影
-        auto sel = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_DEFAULT;
-        lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, sel);
-        lv_obj_set_style_border_width(btn, 2, sel);
-        lv_obj_set_style_shadow_width(btn, 2, sel);
-        lv_obj_set_style_border_color(btn, lv_color_hex(0x3f3f4a), LV_PART_MAIN);
-        lv_obj_set_style_radius(btn, 10, sel); // 保持圆角
-
-        // 3.2 选中（灯亮）状态：保持背景色
-        sel = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_CHECKED;
-        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, sel);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(0x7f7f7a), sel);
-
-        // 3.3 按下反馈（可选）：按住时颜色更深一点
-        sel = (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_PRESSED;
-        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, sel);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(0x5f5f5a), sel);
-
-        // 让按钮支持 CHECKED 状态
-        lv_obj_add_flag(btn, LV_OBJ_FLAG_CHECKABLE);
-        // 根据当前灯状态初始化 CHECKED
-        if (light_states_[i]) { lv_obj_add_state(btn, LV_STATE_CHECKED); }
-
-        // 4. 图片在左
-        lv_obj_t* icon = lv_image_create(btn);
-        // 根据状态判断初始加载哪张图
-        lv_image_set_src(icon, light_states_[i] ? &light_on_image : &light_off_image);
-        // 注：你的图片尺寸是 48x77，这里不需要强行修改大小，维持原样即可。
-        
-        // 5. 文字在右
-        lv_obj_t* name_label = lv_label_create(btn);
-        lv_label_set_text(name_label, LIGHT_NAMES[i]);
-        lv_obj_set_style_text_font(name_label, &light_names_font, 0);
-        lv_obj_set_style_text_color(name_label, lv_color_white(), 0);
-
-        // 给文字和图标之间留一点间距：最后一排空隙更大一些
-        lv_obj_set_style_pad_left(name_label, (i == 4) ? 80 : 20, 0); 
-
-        // 保存引用
-        light_btns_[i] = btn;
-        light_icons_[i] = icon; // 保存图标引用供后续切换
-
-        // 6. 事件回调
-        lv_obj_add_event_cb(btn, [](lv_event_t* event) {
-            auto* ctx = static_cast<CustomDisplay::LightButtonCtx*>(lv_event_get_user_data(event));
-            if (ctx == nullptr || ctx->display == nullptr) return;
-
-            int idx = ctx->index;
-            // 切换状态
-            bool new_state = !ctx->display->light_states_[idx];
-            ctx->display->SetLight(idx, new_state);
-
-            // 手动更新图片
-            lv_image_set_src(ctx->display->light_icons_[idx], new_state ? &light_on_image : &light_off_image);
-            
-        }, LV_EVENT_CLICKED, &light_ctx_[i]);
-    }
+    if(current_room_ == "主卫") { init_room_zhuwei_lights(); }
+    else if(current_room_ == "书房") { init_room_shufang_lights(); }
 }
 
 void CustomDisplay::OnLightToggle(int index) {
-    if (index < 0 || index >= kLightCount) return;
+    if (index < 0 || index >= maxLightCount) return;
 
-    bool new_state = !light_states_[index];
-    SetLight(index, new_state);
+    // map btn index to light index
+    // if(current_room_ == "主卧") { index += 12; }  // 主卧一一对应
+    SetLight(index, true);
 }
 
 void CustomDisplay::SetLight(int index, bool on) {
-    if (index < 0 || index >= kLightCount) return;
+    if (index < 0 || index >= maxLightCount) return;
 
-    // 更新内部状态
-    light_states_[index] = on;
+    // 组装 URL
+    std::string ip = server_ip_.empty() ? "192.168.3.5" : server_ip_;
+    std::string port = server_port_.empty() ? "3000" : server_port_;
+    std::string url = "http://" + ip + ":" + port + "/api/light/control";
 
-    // TODO: 这里应该调用实际的灯控制接口
+    // 字符串拼 JSON（避免 cJSON 依赖）
+    // {"room":"主卧","light":{"index":1},"action":"toggle"}
+    auto room = current_room_;
+    if (room == "主卫") { room = "主卧"; }
+
+    std::string body = "{";
+    body += "\"room\":\"";
+    body += current_room_;
+    body += "\",\"light\":{";
+    body += "\"index\":" + std::to_string(index + 1);
+    body += "},\"action\":\"toggle\"}";
+    ESP_LOGI(TAG, "POST %s body=%s", url.c_str(), body.c_str());
+
+    auto* ctx = new LightHttpCtx{url, body};
+
+    xTaskCreate([](void* arg) {
+        auto* ctx = static_cast<LightHttpCtx*>(arg);
+
+        auto* network = Board::GetInstance().GetNetwork();
+        if (network == nullptr) {
+            ESP_LOGE(TAG, "GetNetwork() is null");
+            delete ctx;
+            vTaskDelete(nullptr);
+            return;
+        }
+
+        auto http = network->CreateHttp(0);
+        if (http == nullptr) {
+            ESP_LOGE(TAG, "CreateHttp() failed");
+            delete ctx;
+            vTaskDelete(nullptr);
+            return;
+        }
+
+        http->SetTimeout(3000);
+        http->SetHeader("Content-Type", "application/json");
+        http->SetContent(std::move(ctx->body));
+        auto open_res = http->Open("POST", ctx->url);
+        if (!open_res) {
+            ESP_LOGE(TAG, "Open failed");
+            http->Close();
+            delete ctx;
+            vTaskDelete(nullptr);
+            return;
+        }
+
+        auto status_res = http->GetStatusCode();
+        if (status_res) {
+            ESP_LOGI(TAG, "Light control POST -> %d", *status_res);
+            std::string body_res = http->ReadAll();
+            if (!body_res.empty()) {
+                ESP_LOGI(TAG, "resp: %s", body_res.c_str());
+            }
+        } else {
+            ESP_LOGE(TAG, "Light control POST failed");
+        }
+
+        http->Close();
+        delete ctx;
+        vTaskDelete(nullptr);
+    }, "light_http", 6144, ctx, 5, nullptr);
+
+    // 更新 UI 用的内部状态
     ESP_LOGI(TAG, "Light %d set to %s", index + 1, on ? "ON" : "OFF");
 }
 
@@ -800,7 +907,7 @@ void CustomDisplay::init_room_settings(lv_obj_t* parent) {
     lv_obj_set_style_text_align(label_, LV_TEXT_ALIGN_RIGHT, 0);  // 文字右对齐
     lv_obj_set_style_text_color(label_, lv_color_hex(0xffffff), 0);
 
-    // SSID 列表容器（下拉框）
+    // 面板位置所在的房间
     make_combbox(room_section_, "主卫\n主卧\n次卧\n书房\n餐厅\n客厅\n儿童房", kComboxRoom);
 
     // 保存按钮
@@ -857,6 +964,10 @@ void CustomDisplay::OnSavePress() {
     OnServerSaveSuccess();
 }
 
+void CustomDisplay::OnChangeRoom() {
+    if(current_room_ == "主卫") { init_room_zhuwei_lights(); }
+    else if(current_room_ == "书房") { init_room_shufang_lights(); }
+}
 
 void CustomDisplay::init_key_board() {
     key_board_ = lv_keyboard_create(lv_scr_act());          // 挂到当前屏幕
