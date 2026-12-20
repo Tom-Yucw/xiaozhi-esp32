@@ -118,10 +118,10 @@ private:
     bool key_handled;
 
     void InitializePowerSaveTimer() {
-        power_save_timer_ = new PowerSaveTimer(-1, 60, 300);
+        power_save_timer_ = new PowerSaveTimer(-1, 60, -1);
         power_save_timer_->OnEnterSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(true);
-            GetBacklight()->SetBrightness(70); });
+            GetBacklight()->SetBrightness(0); });
         power_save_timer_->OnExitSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(false);
             GetBacklight()->RestoreBrightness(); });
@@ -298,8 +298,22 @@ private:
             .disp = lv_display_get_default(),
             .handle = tp,
         };
-        lvgl_port_add_touch(&touch_cfg);
+        lv_indev_t* touch_indev = lvgl_port_add_touch(&touch_cfg);
+            if (touch_indev == nullptr) {
+            ESP_LOGE(TAG, "Failed to add touch input device");
+            return;
+        }
         ESP_LOGI(TAG, "Touch panel initialized successfully");
+
+        // 为屏幕注册一个事件回调，在 LV_EVENT_PRESSED 时调用 WakeUp()
+        // 直接在触摸输入设备上注册事件，捕获所有按下
+        lv_indev_add_event_cb(touch_indev, [](lv_event_t* e) {
+            auto* board = static_cast<WaveshareEsp32s3TouchLCD4b*>(lv_event_get_user_data(e));
+            if (board->power_save_timer_) {
+                board->power_save_timer_->WakeUp();
+            }
+        }, LV_EVENT_PRESSED, this);
+        ESP_LOGI(TAG, "Touch wakeup callback registered on indev");
     }
 
     void InitializeTools() {
@@ -393,7 +407,7 @@ public:
         InitializeButtons();
         InitializeTools();
         InitializeKeyMonitor();  // 启动按键监听
-        GetBacklight()->SetBrightness(100);
+        GetBacklight()->SetBrightness(50);
     }
 
     virtual AudioCodec* GetAudioCodec() override {

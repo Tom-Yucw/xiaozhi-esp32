@@ -39,6 +39,23 @@ static const lv_font_t* ResolveFont(LvglTheme* theme) {
     return f;
 }
 
+static void time_update_cb(lv_timer_t* timer) {
+    // 1. 从定时器中取出之前传入的标签对象
+    lv_obj_t* time_label = (lv_obj_t*)lv_timer_get_user_data(timer);
+    if (time_label == NULL) return;
+
+    // 2. 获取当前系统时间
+    time_t now = time(NULL);
+    struct tm* tm_now = localtime(&now);
+
+    // 3. 保持你原有的时间有效性判断，只在年份有效时更新
+    if (tm_now->tm_year >= 2025 - 1900) {
+        char time_str[16];
+        strftime(time_str, sizeof(time_str), "%H:%M:%S", tm_now);
+        lv_label_set_text(time_label, time_str);
+    }
+}
+
 void CustomDisplay::RefreshFonts() {
     DisplayLockGuard lock(this);
 
@@ -252,7 +269,7 @@ void CustomDisplay::init_top_bar() {
     lv_label_set_text(chat_message_label_in_top_, "");
     lv_obj_add_flag(chat_message_label_in_top_, LV_OBJ_FLAG_HIDDEN);
 
-    // ========== 右侧：电池 + WiFi ==========
+    // ========== 右侧：时间 + 电池 + WiFi ==========
     lv_obj_t* right_status_container = lv_obj_create(top_bar_);
     lv_obj_set_size(right_status_container, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(right_status_container, LV_OPA_TRANSP, 0);   // 透明
@@ -266,6 +283,18 @@ void CustomDisplay::init_top_bar() {
                           LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(right_status_container, 4, 0);
+
+    lv_obj_t* time_label = lv_label_create(right_status_container);
+    lv_obj_set_style_text_font(time_label, &light_names_font, 0);
+    lv_obj_set_style_text_color(time_label, lv_color_white(), 0);
+    time_t now = time(NULL);
+    struct tm* tm_now = localtime(&now);
+    if (tm_now->tm_year >= 2025 - 1900) {
+        char time_str[16];
+        strftime(time_str, sizeof(time_str), "%H:%M", tm_now);
+        lv_label_set_text(time_label, time_str);
+    }
+    lv_timer_create(time_update_cb, 1000, time_label);
 
     if (battery_label_ != nullptr) {
         lv_obj_set_parent(battery_label_, right_status_container);
