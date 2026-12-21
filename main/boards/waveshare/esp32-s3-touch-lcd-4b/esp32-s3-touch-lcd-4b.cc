@@ -116,17 +116,32 @@ private:
     uint32_t key_press_start;
     bool key_pressed;
     bool key_handled;
+    lv_obj_t* sleep_overlay_ = nullptr; // 用于保存睡眠遮罩层
 
     void InitializePowerSaveTimer() {
         power_save_timer_ = new PowerSaveTimer(-1, 60, -1);
         power_save_timer_->OnEnterSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(true);
-            GetBacklight()->SetBrightness(0); });
+            GetBacklight()->SetBrightness(0); 
+        
+            // 显示全黑画面，掩盖残余背光
+            sleep_overlay_ = lv_obj_create(lv_scr_act());
+            lv_obj_set_size(sleep_overlay_, LV_PCT(100), LV_PCT(100));
+            lv_obj_set_style_bg_color(sleep_overlay_, lv_color_black(), 0);
+            lv_obj_set_style_bg_opa(sleep_overlay_, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(sleep_overlay_, 0, 0);
+        });
         power_save_timer_->OnExitSleepMode([this]() {
+            // 1. 删除黑色遮罩层，露出底下的正常界面
+            if (sleep_overlay_ != nullptr) {
+                lv_obj_del(sleep_overlay_);
+                sleep_overlay_ = nullptr; // 删除后将其置空，防止悬空指针
+            }
+
             GetDisplay()->SetPowerSaveMode(false);
-            GetBacklight()->RestoreBrightness(); });
-        power_save_timer_->OnShutdownRequest([this](){ 
-            pmic_->PowerOff(); });
+            GetBacklight()->RestoreBrightness();
+        });
+        power_save_timer_->OnShutdownRequest([this](){ pmic_->PowerOff(); });
         power_save_timer_->SetEnabled(true);
     }
 

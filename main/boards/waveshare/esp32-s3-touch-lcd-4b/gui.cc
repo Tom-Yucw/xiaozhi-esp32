@@ -210,6 +210,8 @@ void CustomDisplay::init_top_bar() {
     lv_obj_set_style_pad_column(top_bar_, 6, 0);
     lv_obj_set_style_radius(top_bar_, 0, 0);
     lv_obj_set_style_clip_corner(top_bar_, false, 0);
+    lv_obj_set_style_bg_opa(top_bar_, LV_OPA_COVER, 0);
+    lv_obj_set_height(top_bar_, 50);
 
     // ========== 左侧：emoji ==========
     if (emoji_image_ != nullptr) {
@@ -245,20 +247,19 @@ void CustomDisplay::init_top_bar() {
     lv_obj_set_style_border_width(mid_container, 0, 0);
     lv_obj_set_style_pad_all(mid_container, 0, 0);
     lv_obj_set_style_radius(mid_container, 0, 0);
-    lv_obj_set_style_clip_corner(mid_container, false, 0);
+    lv_obj_set_style_clip_corner(mid_container, true, 0);
     lv_obj_set_flex_flow(mid_container, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(mid_container,
-                          LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(mid_container, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     if (status_label_ != nullptr) {
         lv_obj_set_parent(status_label_, mid_container);
         lv_obj_set_style_bg_opa(status_label_, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(status_label_, 0, 0);
-        lv_obj_set_style_shadow_width(status_label_, 0, 0);
+        lv_obj_set_style_border_width(status_label_, 0, LV_PART_MAIN);
+        lv_obj_set_style_shadow_width(status_label_, 0, LV_PART_MAIN);
         lv_label_set_text(status_label_, "");
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(status_label_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        // lv_obj_move_foreground(status_label_);
     }
 
     chat_message_label_in_top_ = lv_label_create(mid_container);
@@ -266,6 +267,7 @@ void CustomDisplay::init_top_bar() {
     lv_obj_set_width(chat_message_label_in_top_, LV_PCT(100));
     lv_obj_set_style_text_align(chat_message_label_in_top_, LV_TEXT_ALIGN_LEFT, 0);
     lv_obj_set_style_text_font(chat_message_label_in_top_, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(chat_message_label_in_top_, lv_color_white(), 0);
     lv_label_set_text(chat_message_label_in_top_, "");
     lv_obj_add_flag(chat_message_label_in_top_, LV_OBJ_FLAG_HIDDEN);
 
@@ -1090,10 +1092,10 @@ void CustomDisplay::SetStatus(const char* status) {
     if (status[0] == '\0') {
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
     } else {
-        lv_obj_set_size(status_label_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-        lv_obj_set_style_bg_opa(status_label_, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(status_label_, 0, LV_PART_MAIN);
-        lv_obj_set_style_shadow_width(status_label_, 0, 0);
+        // lv_obj_set_size(status_label_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        // lv_obj_set_style_bg_opa(status_label_, LV_OPA_TRANSP, 0);
+        // lv_obj_set_style_border_width(status_label_, 0, LV_PART_MAIN);
+        // lv_obj_set_style_shadow_width(status_label_, 0, 0);
         lv_label_set_text(status_label_, status);
         lv_obj_remove_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(status_label_);
@@ -1119,7 +1121,6 @@ void CustomDisplay::SetChatMessage(const char* role, const char* content) {
     if (status_label_ != nullptr) { lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN); }
 
     lv_label_set_text(chat_message_label_in_top_, text);
-    lv_obj_set_style_text_color(chat_message_label_in_top_, lv_color_white(), 0);
     lv_obj_remove_flag(chat_message_label_in_top_, LV_OBJ_FLAG_HIDDEN);
 
     ESP_LOGI(TAG, "SetChatMessage: '%s'", text);
@@ -1143,10 +1144,11 @@ bool CustomDisplay::SetEmotion(const char* emotion) {
     auto image = (emoji_collection != nullptr) ? emoji_collection->GetEmojiImage(emotion) : nullptr;
     ESP_LOGI(TAG, "SetEmotion: '%s' -> image=%p", emotion, image);
 
+    // 锁外完成 UTF-8 / 字体解析，减少持锁时间
+    const char* utf8 = nullptr;
+    const lv_font_t* emotion_font = nullptr;
     if (image == nullptr) {
-        const char* utf8 = noto_emoji_get_utf8(emotion);
-        const lv_font_t* emotion_font = nullptr;
-
+        utf8 = noto_emoji_get_utf8(emotion);
         if (utf8 != nullptr && lvgl_theme->emoji_font() != nullptr) {
             emotion_font = lvgl_theme->emoji_font()->font();
         }
@@ -1156,29 +1158,37 @@ bool CustomDisplay::SetEmotion(const char* emotion) {
                 emotion_font = lvgl_theme->large_icon_font()->font();
             }
         }
-
         if (utf8 == nullptr || emotion_font == nullptr) {
             ESP_LOGW(TAG, "SetEmotion: cannot resolve emoji '%s' (utf8=%p font=%p)",
                      emotion, utf8, emotion_font);
             return false;
         }
-
-        DisplayLockGuard lock(this);
-        if (emoji_label_ != nullptr) {
-            if (emoji_image_ != nullptr) {
-                lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);   // ★ 显示字体时隐藏 image
-            }
-
-            lv_obj_set_style_text_font(emoji_label_, emotion_font, 0);
-            lv_label_set_text(emoji_label_, utf8);
-            lv_obj_remove_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
-            return true;
-        }
-        return false;
     }
 
+    // ==================== 单一锁作用域开始 ====================
     DisplayLockGuard lock(this);
 
+    // 1. 先停止并释放旧的 GIF 控制器，防止旧帧回调与新状态竞争
+    if (gif_controller_) {
+        gif_controller_->Stop();
+        gif_controller_.reset();
+    }
+
+    // 2. 字体表情分支
+    if (image == nullptr) {
+        if (emoji_label_ == nullptr) {
+            return false;
+        }
+        if (emoji_image_ != nullptr) {
+            lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
+        }
+        lv_obj_set_style_text_font(emoji_label_, emotion_font, 0);
+        lv_label_set_text(emoji_label_, utf8);
+        lv_obj_remove_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
+        return true;
+    }
+
+    // 3. GIF 表情分支
     if (image->IsGif()) {
         if (emoji_image_ == nullptr) {
             ESP_LOGW(TAG, "SetEmotion: emoji_image_ is nullptr, cannot show GIF");
@@ -1191,8 +1201,11 @@ bool CustomDisplay::SetEmotion(const char* emotion) {
             return false;
         }
 
-        gif_controller_->SetFrameCallback([this]() {
-            if (emoji_image_ != nullptr && gif_controller_ != nullptr) {
+        LvglGif* self_controller = gif_controller_.get();
+        gif_controller_->SetFrameCallback([this, self_controller]() {
+            DisplayLockGuard lock(this);
+            // 仅当 controller 仍是当前生效的那个时才更新，避免旧回调误操作
+            if (emoji_image_ != nullptr && gif_controller_ && gif_controller_.get() == self_controller) {
                 lv_image_set_src(emoji_image_, gif_controller_->image_dsc());
             }
         });
@@ -1211,24 +1224,26 @@ bool CustomDisplay::SetEmotion(const char* emotion) {
             lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         }
         return true;
-    } else {
-        if (emoji_image_ == nullptr) {
-            ESP_LOGW(TAG, "SetEmotion: emoji_image_ is nullptr, cannot show image");
-            return false;
-        }
-        if (emoji_label_ != nullptr) {
-            lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);   // ★ 显示图片时隐藏 label
-        }
-        if (chat_message_label_in_top_ != nullptr) {
-            lv_label_set_text(chat_message_label_in_top_, "");
-        }
-        if (status_label_ != nullptr) {
-            lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
-        }
-        lv_image_set_src(emoji_image_, image->image_dsc());
-        lv_obj_remove_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
-        return true;
     }
+
+    // 4. 静态图片分支
+    if (emoji_image_ == nullptr) {
+        ESP_LOGW(TAG, "SetEmotion: emoji_image_ is nullptr, cannot show image");
+        return false;
+    }
+    if (emoji_label_ != nullptr) {
+        lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (chat_message_label_in_top_ != nullptr) {
+        lv_label_set_text(chat_message_label_in_top_, "");
+    }
+    if (status_label_ != nullptr) {
+        lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_image_set_src(emoji_image_, image->image_dsc());
+    lv_obj_remove_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
+    return true;
+    // ==================== 单一锁作用域结束 ====================
 }
 
 void CustomDisplay::ClearChatMessages() {
